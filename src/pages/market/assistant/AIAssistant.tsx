@@ -14,6 +14,8 @@ import {
   PackagePlus,
   RotateCcw,
   GripHorizontal,
+  Copy,
+  Check,
 } from "lucide-react";
 import { useStore } from "elk-components";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
@@ -47,6 +49,60 @@ function StepIcon({ status }: { status: "pending" | "running" | "done" | "error"
   return <Circle size={14} style={{ color: "var(--text-placeholder)" }} />;
 }
 
+function CopyButton({ text, dark }: { text: string; dark?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) window.clearTimeout(timer.current);
+  }, []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback for browsers without the async clipboard API (or insecure contexts).
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        // Ignore: nothing else we can do if the browser blocks copying.
+      }
+      document.body.removeChild(area);
+    }
+    setCopied(true);
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  return (
+    <button
+      type="button"
+      className="click"
+      onClick={() => void copy()}
+      title={copied ? "Copied" : "Copy text"}
+      aria-label={copied ? "Copied" : "Copy text"}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: ".25rem",
+        padding: ".2rem .42rem", borderRadius: ".45rem",
+        border: `1px solid ${dark ? "rgba(255,255,255,.28)" : "var(--border-default)"}`,
+        background: dark ? "rgba(255,255,255,.14)" : "var(--bg-page)",
+        color: dark ? "inherit" : "var(--text-muted)",
+        fontSize: ".62rem", fontWeight: 700, cursor: "pointer", flexShrink: 0,
+        lineHeight: 1,
+      }}
+    >
+      {copied ? <Check size={11} /> : <Copy size={11} />}
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
 function MessageBubble({
   msg,
   onAction,
@@ -75,7 +131,10 @@ function MessageBubble({
             <Sparkles size={12} /> Assistant
           </div>
         )}
-        <div style={{ fontSize: ".84rem", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.text}</div>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: ".5rem" }}>
+          <div style={{ flex: 1, minWidth: 0, fontSize: ".84rem", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.text}</div>
+          <CopyButton text={msg.text} dark={isUser} />
+        </div>
 
         {msg.steps && msg.steps.length > 0 && (
           <div style={{ marginTop: ".7rem", display: "flex", flexDirection: "column", gap: ".45rem" }}>
@@ -185,10 +244,11 @@ export function AIAssistant() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // desktop draggable window state
+  // desktop draggable/resizable window state
   const [pos, setPos] = useState({ x: 24, y: 80 });
   const dragRef = useRef<{ dragging: boolean; ox: number; oy: number; sx: number; sy: number } | null>(null);
-  const [size] = useState({ w: 420, h: 640 });
+  const [size, setSize] = useState({ w: 420, h: 640 });
+  const resizeRef = useRef<{ resizing: boolean; ow: number; oh: number; sx: number; sy: number } | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -238,6 +298,24 @@ export function AIAssistant() {
   };
   const onDragEnd = () => { if (dragRef.current) dragRef.current.dragging = false; };
 
+  const onResizeStart = (e: React.PointerEvent) => {
+    if (!bp.lg) return;
+    e.stopPropagation();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    resizeRef.current = { resizing: true, ow: size.w, oh: size.h, sx: e.clientX, sy: e.clientY };
+  };
+  const onResizeMove = (e: React.PointerEvent) => {
+    const r = resizeRef.current;
+    if (!r?.resizing) return;
+    const maxW = Math.max(320, Math.min(window.innerWidth - pos.x - 8, window.innerWidth - 32));
+    const maxH = Math.max(380, Math.min(window.innerHeight - pos.y - 8, window.innerHeight - 96));
+    // Top-left grip: dragging left/up grows the panel because it is anchored right/bottom.
+    const nw = Math.min(maxW, Math.max(320, r.ow + (r.sx - e.clientX)));
+    const nh = Math.min(maxH, Math.max(380, r.oh + (r.sy - e.clientY)));
+    setSize({ w: nw, h: nh });
+  };
+  const onResizeEnd = () => { if (resizeRef.current) resizeRef.current.resizing = false; };
+
   if (!open) return null;
 
   const panel = (
@@ -269,6 +347,28 @@ export function AIAssistant() {
             }
       }
     >
+      {bp.lg && (
+        <div
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeEnd}
+          onPointerCancel={onResizeEnd}
+          title="Drag to resize"
+          aria-hidden="true"
+          style={{
+            position: "absolute", left: 0, top: 0, width: "1.15rem", height: "1.15rem",
+            zIndex: 3, cursor: "nwse-resize", touchAction: "none",
+            display: "flex", alignItems: "flex-start", justifyContent: "flex-start",
+            color: "var(--text-muted)", opacity: 0.75,
+          }}
+        >
+          <svg width="13" height="13" viewBox="0 0 13 13" style={{ marginLeft: 2, marginTop: 2 }}>
+            <path d="M1 12V5.5A4.5 4.5 0 0 1 5.5 1H12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M1 7.5 7.5 1" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity=".55" />
+          </svg>
+        </div>
+      )}
+
       {/* Header */}
       <div
         onPointerDown={onDragStart}
