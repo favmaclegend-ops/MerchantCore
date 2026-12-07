@@ -8,6 +8,7 @@ import { DesktopHeader } from '@/components/layout/DesktopHeader'
 import { MobileNavbar } from '@/components/layout/MobileNavbar'
 import { MobileHeader } from '@/components/layout/MobileHeader'
 import { marketUiStore } from '@/pages/market/marketUiStore'
+import { AIAssistant } from '@/pages/market/assistant/AIAssistant'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
 import { useKeyboardOpen } from '@/hooks/useKeyboardOpen'
 import { canManageFinance, canManageHRM, canManageSupply, canManageUsers } from '@/lib/orgAccess'
@@ -111,6 +112,7 @@ export default function Home() {
                     {!hideNav && !keyboardOpen && <MobileNavbar />}
                 </div>
             </div>
+            <AIAssistant />
         </>
     )
 }

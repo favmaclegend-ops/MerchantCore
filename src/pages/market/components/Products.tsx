@@ -6,7 +6,7 @@ import { useStore } from "elk-components";
 import { marketStore } from "../demoMarketStore";
 import type { MarketStoreProduct } from "../demoMarketStore";
 import { valueFormater } from "../market";
-import { getProductRatingFigure } from "../productRatings";
+import { getProductRatingLabel } from "../productRatings";
 import { addToMarketCart } from "../cart";
 import { ProductInfoPanel } from "./ProductInfoPanel";
 import { UploadToShopModal } from "./UploadToShopModal";
@@ -431,7 +431,7 @@ export function Products() {
                     }}
                   >
                     <Star size={14} />
-                    {valueFormater(getProductRatingFigure(product))}
+                    {getProductRatingLabel(product)}
                   </strong>
                 </div>
               </div>

@@ -1,8 +1,12 @@
 import { useStore } from "elk-components";
 import { marketStore } from "./demoMarketStore";
+import { marketServicesStore } from "./servicesStore";
 import { Bilboards } from "./components/Bilboards";
 import { ServicesSection } from "./components/ServicesSection";
 import { ProductsSection } from "./components/ProductsSection";
+import { TopShopsSection } from "./components/TopShopsSection";
+import { MarketHero } from "./components/MarketHero";
+import { MarketCategoryRail, type MarketJumpTarget } from "./components/MarketCategoryRail";
 import { MarketLoading } from "./components/MarketLoading";
 import { useMarketData } from "./useMarketData";
 import { useState, useRef, useEffect } from "react";
@@ -10,17 +14,24 @@ import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { useNavigate } from "react-router-dom";
 import Alert from "@/components/alert/alert";
 import { marketBasePath } from "./market";
-import { Search, Ban, RefreshCw } from "lucide-react";
+import { Search, Ban, RefreshCw, Store, SlidersHorizontal, Bot } from "lucide-react";
 import { syncUserMarketData } from "./marketApi";
 import { marketUiStore } from "./marketUiStore";
+import { toggleAssistant } from "./assistant/assistantStore";
+
+const CONTENT_MAX_WIDTH = 1200;
 
 export function Markets() {
   const { loading } = useMarketData();
   const state = useStore(marketStore);
+  const servicesState = useStore(marketServicesStore);
   const marketHeaderHidden = useStore(marketUiStore).headerHidden;
   const bp = useBreakpoint();
   const navigate = useNavigate();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const servicesRef = useRef<HTMLDivElement>(null);
+  const productsRef = useRef<HTMLDivElement>(null);
+  const shopsRef = useRef<HTMLDivElement>(null);
   const SCROLL_KEY = "markets-scroll";
 
   // Pull-to-reveal state: when the user is at the very top and pulls down, the
@@ -137,8 +148,28 @@ export function Markets() {
   }, [alert]);
 
   const fetchError = state.fetchError;
+  const topShops = state.top4tRatingShops ?? [];
+  const categories = state.catergories ?? ["All"];
+  const servicesCount = servicesState.items.length;
 
   const goToProducts = () => navigate(`${marketBasePath()}/products`);
+  const goToServices = () => navigate(`${marketBasePath()}/services`);
+  const goToCategory = (category: string) =>
+    navigate(`${marketBasePath()}/products?category=${encodeURIComponent(category)}`);
+
+  const jumpTo = (target: MarketJumpTarget) => {
+    if (target === "top") {
+      scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const el =
+      target === "products"
+        ? productsRef.current
+        : target === "services"
+          ? servicesRef.current
+          : shopsRef.current;
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <>
@@ -153,8 +184,8 @@ export function Markets() {
           flexDirection: "column",
           alignItems: "center",
           minWidth: 0,
-          padding: bp.lg ? "1rem 1rem 30%" : "0 0 30%",
-          gap: "1rem",
+          padding: bp.lg ? "1rem 1.5rem 5rem" : "0 0 30%",
+          gap: 0,
           overflowY: "auto",
           overflowX: "hidden",
           WebkitOverflowScrolling: "touch",
@@ -165,7 +196,9 @@ export function Markets() {
           <div
             style={{
               width: "100%",
+              maxWidth: CONTENT_MAX_WIDTH,
               padding: "1rem",
+              marginTop: bp.lg ? 0 : "1rem",
               borderRadius: ".75rem",
               background: "var(--bg-danger, #3b1111)",
               border: "1px solid var(--border-danger, #5c1a1a)",
@@ -204,7 +237,7 @@ export function Markets() {
               flexDirection: "column",
             }}
           >
-            {/* Header row: title + refresh */}
+            {/* Header row: brand + refresh */}
             <div
               style={{
                 display: "flex",
@@ -214,16 +247,45 @@ export function Markets() {
                 padding: "0.25rem 0 0.6rem",
               }}
             >
-              <span
-                style={{
-                  fontSize: "18px",
-                  fontWeight: 700,
-                  letterSpacing: "-0.01em",
-                  color: "var(--text-primary)",
-                }}
-              >
-                Market
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: ".6rem" }}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: "2.1rem",
+                    height: "2.1rem",
+                    borderRadius: ".75rem",
+                    background: "var(--bg-nav-active)",
+                    color: "var(--bg-surface)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Store size={17} />
+                </span>
+                <span style={{ display: "flex", flexDirection: "column" }}>
+                  <span
+                    style={{
+                      fontSize: "18px",
+                      fontWeight: 800,
+                      lineHeight: 1.1,
+                      letterSpacing: "-0.01em",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Market
+                  </span>
+                  <span
+                    style={{
+                      fontSize: ".68rem",
+                      fontWeight: 600,
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    Shops, products & services
+                  </span>
+                </span>
+              </div>
               <button
                 onClick={refreshMarket}
                 aria-label="Refresh market"
@@ -239,6 +301,7 @@ export function Markets() {
                   background: "var(--bg-surface)",
                   color: "var(--text-primary)",
                   cursor: "pointer",
+                  flexShrink: 0,
                 }}
               >
                 <RefreshCw
@@ -269,40 +332,100 @@ export function Markets() {
                 alignItems: "center",
                 gap: "0.5rem",
                 width: "100%",
-                padding: "0.5rem 0.75rem",
+                padding: "0.6rem 0.8rem",
                 borderRadius: "1rem",
                 background: "var(--bg-surface)",
                 border: "1px solid var(--border-default)",
                 color: "var(--text-placeholder)",
                 fontSize: "14px",
                 cursor: "pointer",
-                marginBottom: "0.5rem",
+                marginBottom: "0.6rem",
               }}
             >
               <Search style={{ width: "16px", height: "16px", flexShrink: 0 }} />
-              Search the market…
+              <span style={{ flex: 1, textAlign: "left" }}>Search the market…</span>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: ".25rem",
+                  fontSize: ".68rem",
+                  fontWeight: 700,
+                  color: "var(--text-info)",
+                }}
+              >
+                <SlidersHorizontal size={12} />
+                Browse
+              </span>
             </button>
           </div>
         )}
 
         {/* =====================================================================
-            DESKTOP: sticky search + refresh
+            DESKTOP: sticky top bar with brand + search + refresh
             ===================================================================== */}
         {bp.lg && !marketHeaderHidden && (
           <div
             style={{
               position: "sticky",
               top: 0,
-              zIndex: 10,
+              zIndex: 20,
+              width: "100%",
+              maxWidth: CONTENT_MAX_WIDTH,
               background: "var(--bg-page)",
               display: "flex",
               alignItems: "center",
-              gap: ".75rem",
-              width: "100%",
-              padding: "1rem 0 0",
+              gap: "1rem",
+              padding: "0.85rem 0",
               boxShadow: "0 1px 0 var(--border-default)",
             }}
           >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: ".6rem",
+                flexShrink: 0,
+              }}
+            >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "2.2rem",
+                  height: "2.2rem",
+                  borderRadius: ".8rem",
+                  background: "var(--bg-nav-active)",
+                  color: "var(--bg-surface)",
+                }}
+              >
+                <Store size={18} />
+              </span>
+              <span style={{ display: "flex", flexDirection: "column" }}>
+                <strong
+                  style={{
+                    fontSize: "1.05rem",
+                    fontWeight: 900,
+                    letterSpacing: "-0.02em",
+                    color: "var(--text-primary)",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  Market
+                </strong>
+                <span
+                  style={{
+                    fontSize: ".7rem",
+                    fontWeight: 600,
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  Shops, products & services
+                </span>
+              </span>
+            </div>
+
             <button
               onClick={goToProducts}
               style={{
@@ -313,16 +436,39 @@ export function Markets() {
                 gap: ".5rem",
                 border: "1px solid var(--border-default)",
                 background: "var(--bg-surface)",
-                padding: ".5rem .75rem",
-                borderRadius: "1rem",
-                fontSize: "16px",
+                padding: ".6rem .9rem",
+                borderRadius: "3rem",
+                fontSize: ".9rem",
                 color: "var(--text-placeholder)",
                 cursor: "pointer",
                 textAlign: "left",
               }}
             >
               <Search style={{ width: "16px", height: "16px", flexShrink: 0 }} />
-              Search Products…
+              Search products, services and shops…
+            </button>
+
+            <button
+              onClick={() => toggleAssistant()}
+              aria-label="Open AI assistant"
+              title="AI assistant"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "2.4rem",
+                height: "2.4rem",
+                flexShrink: 0,
+                borderRadius: "50%",
+                border: "1px solid var(--border-default)",
+                background: "var(--bg-surface)",
+                color: "var(--text-primary)",
+                cursor: "pointer",
+                position: "relative",
+              }}
+            >
+              <Bot style={{ width: "17px", height: "17px" }} />
+              <span style={{ position: "absolute", top: 5, right: 5, width: 6, height: 6, borderRadius: "50%", background: "var(--text-success)" }} />
             </button>
             <button
               onClick={refreshMarket}
@@ -332,10 +478,10 @@ export function Markets() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                width: "38px",
-                height: "38px",
+                width: "2.4rem",
+                height: "2.4rem",
                 flexShrink: 0,
-                borderRadius: "1rem",
+                borderRadius: "50%",
                 border: "1px solid var(--border-default)",
                 background: "var(--bg-surface)",
                 color: "var(--text-primary)",
@@ -353,13 +499,53 @@ export function Markets() {
           </div>
         )}
 
-        {bp.lg && <Bilboards hidden={false} />}
+        {/* =====================================================================
+            CONTENT
+            ===================================================================== */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            width: "100%",
+            maxWidth: CONTENT_MAX_WIDTH,
+            gap: bp.lg ? "1.5rem" : "1.25rem",
+            minWidth: 0,
+            marginTop: bp.lg ? 0 : "1rem",
+            padding: bp.lg ? 0 : "0 1rem",
+            boxSizing: "border-box",
+          }}
+        >
+          <MarketHero
+            products={state.products}
+            shops={state.shops}
+            topShops={topShops}
+            servicesCount={servicesCount}
+            onBrowseProducts={goToProducts}
+            onBrowseServices={goToServices}
+          />
 
-        <ServicesSection />
+          <MarketCategoryRail
+            categories={categories}
+            onJump={jumpTo}
+            onCategory={goToCategory}
+          />
 
-        <ProductsSection />
+          {bp.lg && <Bilboards hidden={false} />}
 
-        {loading && <MarketLoading info="Loading market data..." />}
+          <div ref={shopsRef} style={{ scrollMarginTop: "4.5rem" }}>
+            <TopShopsSection />
+          </div>
+
+          <div ref={servicesRef} style={{ scrollMarginTop: "4.5rem" }}>
+            <ServicesSection />
+          </div>
+
+          <div ref={productsRef} style={{ scrollMarginTop: "4.5rem" }}>
+            <ProductsSection />
+          </div>
+
+          {loading && <MarketLoading info="Loading market data..." />}
+        </div>
       </div>
 
       {alert && <Alert message={alert.message} type={alert.type} />}

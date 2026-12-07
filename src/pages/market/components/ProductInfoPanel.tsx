@@ -21,9 +21,10 @@ import {
 } from "../market";
 import {
   getProductRatings,
-  setProductRating,
+  rememberUserRating,
   type StarRating,
 } from "../productRatings";
+import { rateBackendProduct } from "../marketApi";
 import { useShopOwner } from "../useShopOwner";
 import { addToMarketCart } from "../cart";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
@@ -51,6 +52,8 @@ export function ProductInfoPanel({
   );
   const [hovered, setHovered] = useState<StarRating | null>(null);
   const [variantIndex, setVariantIndex] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [rateError, setRateError] = useState<string | null>(null);
 
   const safeIndex = images.length ? index % images.length : 0;
 
@@ -63,13 +66,20 @@ export function ProductInfoPanel({
 
   const maxCount = Math.max(...ratings.levels.map((l) => l.count), 1);
 
-  const handleRate = (star: StarRating) => {
-    if (!requireAuth()) return;
-    setProductRating(product.product_id, ownerKey, star);
-    setRatings(getProductRatings(product, ownerKey));
-    setHovered(null);
-    const state = marketStore.getState();
-    marketStore.setState({ ...state });
+  const handleRate = async (star: StarRating) => {
+    if (!requireAuth() || saving) return;
+    setSaving(true);
+    setRateError(null);
+    try {
+      const updated = await rateBackendProduct(product, ownerKey, star);
+      rememberUserRating(product.product_id, ownerKey, star);
+      setRatings(getProductRatings(updated, ownerKey));
+    } catch {
+      setRateError("Failed to rate this product");
+    } finally {
+      setSaving(false);
+      setHovered(null);
+    }
   };
 
   const selectVariant = (i: number) => {
@@ -544,6 +554,7 @@ export function ProductInfoPanel({
                       role="radio"
                       aria-checked={active}
                       aria-label={`Rate ${star} star${star === 1 ? "" : "s"}`}
+                      disabled={saving}
                       onMouseEnter={() => setHovered(star)}
                       onMouseLeave={() => setHovered(null)}
                       onClick={() => handleRate(star)}
@@ -551,7 +562,8 @@ export function ProductInfoPanel({
                         background: "none",
                         border: "none",
                         padding: "0 .1rem",
-                        cursor: "pointer",
+                        cursor: saving ? "wait" : "pointer",
+                        opacity: saving ? 0.6 : 1,
                         display: "flex",
                         alignItems: "center",
                         color: "gold",
@@ -572,21 +584,36 @@ export function ProductInfoPanel({
                 style={{ fontSize: ".95rem", color: "var(--text-primary)" }}
               >
                 {ratings.count > 0
-                  ? `${ratings.average.toFixed(1)} / 5`
+                  ? `${ratings.average.toFixed(1)} / 5 (${ratings.count})`
                   : "No ratings yet"}
               </strong>
             </div>
 
-            <span
-              style={{
-                fontSize: ".8rem",
-                color: "var(--text-muted)",
-              }}
-            >
-              {ratings.userRating
-                ? `Your rating: ${ratings.userRating} / 5`
-                : "Tap a star to rate this product"}
-            </span>
+            {rateError ? (
+              <span
+                role="alert"
+                style={{
+                  fontSize: ".8rem",
+                  fontWeight: 600,
+                  color: "var(--text-danger)",
+                }}
+              >
+                {rateError}
+              </span>
+            ) : (
+              <span
+                style={{
+                  fontSize: ".8rem",
+                  color: "var(--text-muted)",
+                }}
+              >
+                {ratings.userRating
+                  ? `Your rating: ${ratings.userRating} / 5`
+                  : saving
+                    ? "Saving your rating…"
+                    : "Tap a star to rate this product"}
+              </span>
+            )}
 
             <div
               style={{

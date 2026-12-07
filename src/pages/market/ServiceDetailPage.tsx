@@ -135,10 +135,14 @@ export function ServiceDetailPage() {
       <div
         style={{
           width: "100%",
-          minHeight: "100dvh",
+          height: "100%",
           display: "flex",
           flexDirection: "column",
-          background: "var(--bg-primary)",
+          background: "var(--bg-page)",
+          boxSizing: "border-box",
+          overflowY: "auto",
+          overflowX: "hidden",
+          WebkitOverflowScrolling: "touch",
         }}
       >
       <div
@@ -192,7 +196,10 @@ export function ServiceDetailPage() {
           width: "100%",
           maxWidth: "760px",
           margin: "0 auto",
-          padding: bp.lg ? "1.5rem 1rem" : "1rem",
+          padding: bp.lg
+            ? "1.5rem 1rem 2.5rem"
+            : "1rem 1rem calc(6.5rem + var(--safe-bottom))",
+          boxSizing: "border-box",
         }}
       >
         {loading ? (

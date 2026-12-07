@@ -1,5 +1,6 @@
 import { useContext, useState, useRef, useEffect, type ChangeEvent } from 'react'
-import { Bell, User, Search, Settings, LogOut } from 'lucide-react'
+import { Bell, User, Search, Settings, LogOut, Bot } from 'lucide-react'
+import { toggleAssistant } from '@/pages/market/assistant/assistantStore'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
 import { Authcontext } from '@/context/auth_context'
@@ -109,6 +110,15 @@ export function DesktopHeader() {
             />
           </div>
         )}
+        <button
+          onClick={() => toggleAssistant()}
+          title="AI assistant"
+          aria-label="Open AI assistant"
+          style={{ position: 'relative', padding: '8px', color: 'var(--text-muted)', background: 'none', border: '1px solid var(--border-default)', borderRadius: '8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Bot style={{ width: '16px', height: '16px' }} />
+          <span style={{ position: 'absolute', top: '5px', right: '5px', width: '5px', height: '5px', background: 'var(--text-success)', borderRadius: '50%' }} />
+        </button>
         <div style={{ position: 'relative' }}>
           <button onClick={() => setShowNotifications(p => !p)} style={{ position: 'relative', padding: '8px', color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>
             <Bell style={{ width: '16px', height: '16px' }} />

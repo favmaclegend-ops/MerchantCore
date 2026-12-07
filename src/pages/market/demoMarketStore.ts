@@ -34,6 +34,9 @@ export interface MarketStoreProduct {
   product_id: string;
   product_name: string;
   product_rating: string;
+  rating?: number;
+  rating_count?: number;
+  rating_breakdown?: Array<{ star: number; count: number }>;
   inStock: boolean;
   shop_name: string;
   product_price: string;

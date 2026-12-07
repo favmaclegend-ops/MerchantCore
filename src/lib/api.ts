@@ -492,6 +492,8 @@ export const api = {
     request<any>("/notifications/read-all", { method: "PATCH" }),
   deleteNotification: (id: string) =>
     request<any>(`/notifications/${id}`, { method: "DELETE" }),
+  deleteAllNotifications: () =>
+    request<any>("/notifications", { method: "DELETE" }),
   clearTransactions: () => request<any>("/transactions", { method: "DELETE" }),
 
   // Organisation (business workspace) — backed by the real org API. Every call
@@ -1533,7 +1535,25 @@ export const api = {
       stars: number,
       rater: string,
     ) =>
-      anonRequest<Record<string, unknown>>(`/market/services/${serviceId}/rate`, {
+      request<Record<string, unknown>>(`/market/services/${serviceId}/rate`, {
+        method: "PUT",
+        body: JSON.stringify({ stars, rater }),
+      }),
+    rateProduct: (
+      productId: string,
+      stars: number,
+      rater: string,
+    ) =>
+      request<Record<string, unknown>>(`/market/products/${productId}/rate`, {
+        method: "PUT",
+        body: JSON.stringify({ stars, rater }),
+      }),
+    rateShop: (
+      shopId: string,
+      stars: number,
+      rater: string,
+    ) =>
+      request<Record<string, unknown>>(`/market/shops/${shopId}/rate`, {
         method: "PUT",
         body: JSON.stringify({ stars, rater }),
       }),

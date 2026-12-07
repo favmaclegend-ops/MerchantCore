@@ -5,6 +5,7 @@ import type {
   MarketStoreProduct,
   MarketStoreShop,
 } from "./demoMarketStore";
+import { adaptRatingBreakdown } from "./marketApi";
 
 // All shop/product CRUD now goes through the backend market API.
 // localStorage fallbacks have been removed — the backend owns the data.
@@ -262,6 +263,9 @@ export const uploadProductsToShop = async (
       product_id: String(res.id ?? ""),
       product_name: String(res.name ?? source.name),
       product_rating: "0",
+      rating: res.rating != null ? Number(res.rating) : undefined,
+      rating_count: res.rating_count != null ? Number(res.rating_count) : undefined,
+      rating_breakdown: adaptRatingBreakdown(res.rating_breakdown),
       inStock: source.stock > 0,
       shop_name: shop.shop_name,
       product_price: String(res.price ?? source.price),
