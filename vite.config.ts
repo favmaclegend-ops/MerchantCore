@@ -1,23 +1,13 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
-  const pick = (name: string) => env[name] ?? ''
-
+export default defineConfig(() => {
+  // AI provider keys are intentionally NOT injected here. They live on the backend
+  // (/api/v1/assistant/*). The frontend only sends messages/context to that API.
   return {
     plugins: [react(), tailwindcss()],
-    // Expose non-VITE AI env vars to client code (import.meta.env.*).
-    // Note: values are bundled into the frontend build.
-    define: {
-      'import.meta.env.AI_PROVIDER': JSON.stringify(pick('AI_PROVIDER')),
-      'import.meta.env.GROQ_API_KEY': JSON.stringify(pick('GROQ_API_KEY')),
-      'import.meta.env.GROQ_MODEL': JSON.stringify(pick('GROQ_MODEL')),
-      'import.meta.env.GEMINI_API_KEY': JSON.stringify(pick('GEMINI_API_KEY')),
-      'import.meta.env.GEMINI_MODEL': JSON.stringify(pick('GEMINI_MODEL')),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

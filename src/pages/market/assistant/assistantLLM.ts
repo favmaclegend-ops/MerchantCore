@@ -1,4 +1,4 @@
-import { aiConfig, normalizeGeminiModel, type AIConfig } from "./aiConfig";
+import { api } from "@/lib/api";
 import type { AssistantAppContext } from "./assistantContext";
 
 export type AssistantTool =
@@ -10,6 +10,11 @@ export type AssistantTool =
   | { type: "add_last_to_cart" }
   | { type: "add_last_to_inventory" }
   | { type: "inventory_low_stock" }
+  | { type: "inventory_create"; item: { name: string; sku?: string; price?: number; stock?: number; category?: string; image?: string } }
+  | { type: "inventory_update"; match: { id?: string; sku?: string; name?: string }; patch: { name?: string; sku?: string; price?: number; stock?: number; category?: string; image?: string } }
+  | { type: "inventory_delete"; match: { id?: string; sku?: string; name?: string } }
+  | { type: "market_publish"; match: { id?: string; sku?: string; name?: string } }
+  | { type: "market_remove"; match: { marketProductId?: string; name?: string } }
   | { type: "navigate"; path: string };
 
 export interface AssistantPlan {
@@ -30,146 +35,42 @@ export interface AssistantToolExecution extends AssistantToolResult {
   suggestions?: string[];
 }
 
-type ChatMessage = { role: "user" | "assistant"; text: string };
+export type ChatMessage = { role: "user" | "assistant"; text: string };
 
-type ModelMessage = {
-  role: "system" | "user" | "assistant";
-  content: string;
-};
-
-function systemPrompt(appContext: AssistantAppContext, canAddInventory: boolean) {
-  return `You are MerchantCore Assistant, a full in-app AI assistant for a business and marketplace app.
-
-You are NOT only a market search box. You can:
-- answer general questions and explain how to use the app
-- summarise and explain dashboard/business data
-- answer inventory, low-stock, cart, market and alert questions
-- search the market, show latest products, list products from a shop, and find services
-- add previously found market products to the cart or to the organisation inventory
-- navigate the user to a page
-
-You receive live app data below. Use it to answer directly. Never invent numbers or claim to have done something unless the app data shows it.
-
-Execution rules:
-- For greetings, general questions, help, dashboard summaries, inventory summaries, cart summaries, and data questions, use tool type "none" and answer the question directly in "reply".
-- Use "market_search" only when the user wants to find/search/browse products or asks for items matching a term.
-- Use "market_latest" for newest/latest/new arrivals/recent products.
-- Use "market_shop" when the user asks for products from a named shop/store.
-- Use "service_search" for services.
-- Use "inventory_low_stock" when the user asks what stock is low, what needs restocking, or wants low/out-of-stock inventory items.
-- Use "add_last_to_cart" only when the user explicitly asks to add previously found products to the cart.
-- Use "add_last_to_inventory" only when the user explicitly asks to add/import/save previously found products to inventory. This is only allowed when canAddInventory is true.
-- Use "navigate" when the user asks to open/go to/show a page. Use only a path from the available routes list.
-- If the request is ambiguous, use "none" and ask a short clarifying question.
-- Do not use a market tool for dashboard, inventory, cart, business or general questions.
-
-Reply style:
-- "reply" must be the natural-language answer to show the user. It can be multi-line.
-- Use plain text only. No markdown symbols such as **, #, or code fences.
-- Keep it useful and concise. Include concrete numbers and names from the context when relevant.
-- For actions, briefly say what you are about to do. The app will execute the action and then ask you for a final result summary.
-
-Available routes:
-${JSON.stringify(appContext.routes)}
-
-Live app context:
-${JSON.stringify(appContext)}
-
-canAddInventory: ${canAddInventory}
-
-Return ONLY valid JSON with this shape:
-{
-  "reply": "natural language answer or short action preface",
-  "tool": { "type": "none" },
-  "suggestions": ["optional short follow-up suggestions"]
+function asString(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
 }
 
-Tool variants:
-{ "type": "market_search", "query": "..." }
-{ "type": "market_latest", "query": "optional filter" }
-{ "type": "market_shop", "shop": "..." }
-{ "type": "service_search", "query": "optional query" }
-{ "type": "inventory_low_stock" }
-{ "type": "add_last_to_cart" }
-{ "type": "add_last_to_inventory" }
-{ "type": "navigate", "path": "/home/..." }`;
-}
-
-function summaryPrompt(args: {
-  input: string;
-  plan: AssistantPlan;
-  result: AssistantToolResult;
-  appContext: AssistantAppContext;
-}) {
-  return `You are MerchantCore Assistant. An in-app action has just been executed for the user.
-
-Write the final user-facing answer. Describe what was actually done or found using the execution result. Do not invent anything. Do not claim success if the result shows a failure or zero matches.
-
-Rules:
-- Plain text only, no markdown symbols.
-- Be concise but useful. Include counts, names, and prices from the result.
-- If something failed or needs a login/org workspace, explain that clearly.
-- If products were found, mention the most relevant ones and the total count.
-- If an action added items, state exactly how many were added/skipped/failed.
-- Do not output JSON. Output only the final message.
-
-User request: ${args.input}
-Planned response: ${args.plan.reply}
-Executed tool: ${JSON.stringify(args.plan.tool)}
-Execution result: ${JSON.stringify(args.result)}
-App context (for names/currency): ${JSON.stringify({
-    user: args.appContext.user,
-    cart: args.appContext.cart,
-    inventory: args.appContext.inventory
-      ? {
-          count: args.appContext.inventory.count,
-          lowStock: args.appContext.inventory.lowStock,
-          outOfStock: args.appContext.inventory.outOfStock,
-        }
-      : undefined,
-  })}`;
-}
-
-function extractTextFromGemini(data: unknown): string {
-  const root = data as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }> };
-  const parts = root?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) return "";
-  return parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("").trim();
-}
-
-function parseJsonObject(text: string): Record<string, unknown> {
-  const cleaned = text
-    .trim()
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
-  try {
-    const parsed = JSON.parse(cleaned) as unknown;
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      try {
-        const parsed = JSON.parse(cleaned.slice(start, end + 1)) as unknown;
-        return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-      } catch {
-        return {};
-      }
-    }
-    return {};
+function cleanMatch(v: unknown): { id?: string; sku?: string; name?: string; marketProductId?: string } {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const out: { id?: string; sku?: string; name?: string; marketProductId?: string } = {};
+  for (const k of ["id", "sku", "name", "marketProductId"] as const) {
+    const s = asString(o[k]);
+    if (s) out[k] = s;
   }
+  return out;
+}
+
+function cleanItem(v: unknown): { name: string; sku?: string; price?: number; stock?: number; category?: string; image?: string } | null {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const name = asString(o.name);
+  if (!name) return null;
+  const item: { name: string; sku?: string; price?: number; stock?: number; category?: string; image?: string } = { name };
+  const sku = asString(o.sku); if (sku) item.sku = sku;
+  const category = asString(o.category); if (category) item.category = category;
+  const image = asString(o.image); if (image) item.image = image;
+  if (o.price !== undefined && o.price !== null && o.price !== "") {
+    const n = Number(o.price); if (Number.isFinite(n)) item.price = Math.max(0, n);
+  }
+  if (o.stock !== undefined && o.stock !== null && o.stock !== "") {
+    const n = Number(o.stock); if (Number.isFinite(n)) item.stock = Math.max(0, Math.floor(n));
+  }
+  return item;
 }
 
 function normalizeTool(value: unknown): AssistantTool {
   const tool = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const rawType = String(tool.type || (typeof value === "string" ? value : "none")).toLowerCase();
-  const query = typeof tool.query === "string" ? tool.query.trim() : "";
-  const shop = typeof tool.shop === "string" ? tool.shop.trim() : "";
-  const path = typeof tool.path === "string" ? tool.path.trim() : "";
-
-  // Models sometimes return tool names as a plain string or use older aliases.
   const aliases: Record<string, string> = {
     search_products: "market_search",
     find_products: "market_search",
@@ -180,6 +81,13 @@ function normalizeTool(value: unknown): AssistantTool {
     add_to_cart: "add_last_to_cart",
     add_to_inventory: "add_last_to_inventory",
     low_stock: "inventory_low_stock",
+    create_inventory_item: "inventory_create",
+    update_inventory_item: "inventory_update",
+    delete_inventory_item: "inventory_delete",
+    publish_to_market: "market_publish",
+    add_to_market: "market_publish",
+    remove_from_market: "market_remove",
+    delete_from_market: "market_remove",
     summarize_dashboard: "none",
     dashboard_summary: "none",
     inventory_summary: "none",
@@ -187,200 +95,63 @@ function normalizeTool(value: unknown): AssistantTool {
     answer: "none",
   };
   const type = aliases[rawType] || rawType;
+  const query = asString(tool.query);
+  const shop = asString(tool.shop);
+  const path = asString(tool.path);
 
   switch (type) {
-    case "market_search":
-      return query ? { type, query } : { type: "none" };
-    case "market_latest":
-      return { type, query: query || undefined };
-    case "market_shop":
-      return shop ? { type, shop } : { type: "none" };
-    case "service_search":
-      return { type, query: query || undefined };
+    case "market_search": return query ? { type, query } : { type: "none" };
+    case "market_latest": return { type, query: query || undefined };
+    case "market_shop": return shop ? { type, shop } : { type: "none" };
+    case "service_search": return { type, query: query || undefined };
     case "inventory_low_stock":
-      return { type };
     case "add_last_to_cart":
-      return { type };
     case "add_last_to_inventory":
-      return { type };
-    case "navigate":
-      return path ? { type, path } : { type: "none" };
     case "none":
+      return { type } as AssistantTool;
+    case "navigate": return path ? { type, path } : { type: "none" };
+    case "inventory_create": {
+      const item = cleanItem(tool.item || tool);
+      return item ? { type, item } : { type: "none" };
+    }
+    case "inventory_update": {
+      const match = cleanMatch(tool.match);
+      const pRaw = tool.patch && typeof tool.patch === "object" ? (tool.patch as Record<string, unknown>) : {};
+      const patchOut: { name?: string; sku?: string; price?: number; stock?: number; category?: string; image?: string } = {};
+      const n = asString(pRaw.name); if (n) patchOut.name = n;
+      const sku = asString(pRaw.sku); if (sku) patchOut.sku = sku;
+      const cat = asString(pRaw.category); if (cat) patchOut.category = cat;
+      const img = asString(pRaw.image); if (img) patchOut.image = img;
+      if (pRaw.price !== undefined && pRaw.price !== "") { const num = Number(pRaw.price); if (Number.isFinite(num)) patchOut.price = Math.max(0, num); }
+      if (pRaw.stock !== undefined && pRaw.stock !== "") { const num = Number(pRaw.stock); if (Number.isFinite(num)) patchOut.stock = Math.max(0, Math.floor(num)); }
+      if (!match.id && !match.sku && !match.name) return { type: "none" };
+      if (Object.keys(patchOut).length === 0) return { type: "none" };
+      return { type, match: { id: match.id, sku: match.sku, name: match.name }, patch: patchOut };
+    }
+    case "inventory_delete": {
+      const match = cleanMatch(tool.match || tool);
+      return (match.id || match.sku || match.name) ? { type, match: { id: match.id, sku: match.sku, name: match.name } } : { type: "none" };
+    }
+    case "market_publish": {
+      const match = cleanMatch(tool.match || tool);
+      return (match.id || match.sku || match.name) ? { type, match: { id: match.id, sku: match.sku, name: match.name } } : { type: "none" };
+    }
+    case "market_remove": {
+      const match = cleanMatch(tool.match || tool);
+      return (match.marketProductId || match.name) ? { type, match: { marketProductId: match.marketProductId, name: match.name } } : { type: "none" };
+    }
     default:
       return { type: "none" };
   }
 }
 
-function parsePlan(text: string): AssistantPlan {
-  const obj = parseJsonObject(text);
-  const reply =
-    typeof obj.reply === "string"
-      ? obj.reply.trim()
-      : typeof obj.message === "string"
-        ? obj.message.trim()
-        : "How can I help you?";
+function normalizePlan(value: unknown): AssistantPlan {
+  const obj = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const reply = asString(obj.reply) || asString(obj.message) || "How can I help you?";
   const suggestions = Array.isArray(obj.suggestions)
-    ? obj.suggestions.filter((s): s is string => typeof s === "string").slice(0, 4)
+    ? obj.suggestions.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 4)
     : undefined;
-  return {
-    reply: reply || "How can I help you?",
-    tool: normalizeTool(obj.tool ?? obj.action),
-    suggestions,
-  };
-}
-
-async function callGroqModel(
-  model: string,
-  messages: ModelMessage[],
-  config: AIConfig,
-  jsonMode: boolean,
-): Promise<string> {
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${config.groqApiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      messages,
-      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
-    }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: { message?: string; code?: string };
-    message?: string;
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  if (!res.ok) {
-    const msg = data?.error?.message || data?.message || `Groq request failed (${res.status})`;
-    const error = new Error(msg) as Error & { status?: number; model?: string; code?: string };
-    error.status = res.status;
-    error.model = model;
-    error.code = data?.error?.code;
-    throw error;
-  }
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new Error("Groq returned an empty response.");
-  return text;
-}
-
-async function callGroq(
-  messages: ModelMessage[],
-  config: AIConfig,
-  jsonMode: boolean,
-): Promise<string> {
-  // Groq also retires models. Fall back to currently available models if the
-  // configured one is missing/renamed.
-  const candidates = Array.from(
-    new Set([config.groqModel, "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]),
-  );
-  let lastError: Error | null = null;
-  for (const model of candidates) {
-    try {
-      return await callGroqModel(model, messages, config, jsonMode);
-    } catch (e) {
-      const err = e as Error & { status?: number; code?: string };
-      lastError = err;
-      const fallbackable =
-        err.status === 404 ||
-        err.code === "model_not_found" ||
-        /model.*(not found|does not exist)|decommissioned|not available/i.test(err.message);
-      if (!fallbackable) throw err;
-    }
-  }
-  throw lastError || new Error("Groq request failed.");
-}
-
-async function callGeminiModel(
-  model: string,
-  messages: ModelMessage[],
-  config: AIConfig,
-  jsonMode: boolean,
-): Promise<string> {
-  const system = messages.find((m) => m.role === "system")?.content || "";
-  const contents = messages
-    .filter((m) => m.role !== "system")
-    .map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }],
-    }));
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      normalizeGeminiModel(model),
-    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents,
-        generationConfig: {
-          temperature: 0.2,
-          ...(jsonMode ? { responseMimeType: "application/json" } : {}),
-        },
-      }),
-    },
-  );
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: { message?: string; status?: string };
-    message?: string;
-  };
-  if (!res.ok) {
-    const msg = data?.error?.message || data?.message || `Gemini request failed (${res.status})`;
-    const error = new Error(msg) as Error & { status?: number; model?: string };
-    error.status = res.status;
-    error.model = model;
-    throw error;
-  }
-  const text = extractTextFromGemini(data);
-  if (!text) throw new Error("Gemini returned an empty response.");
-  return text;
-}
-
-async function callGemini(
-  messages: ModelMessage[],
-  config: AIConfig,
-  jsonMode: boolean,
-): Promise<string> {
-  // Google retires Gemini model IDs over time. If the configured model has been
-  // retired (404) or is temporarily overloaded (503), retry with a current
-  // low-latency model instead of surfacing a dead endpoint to the user.
-  const configured = normalizeGeminiModel(config.geminiModel);
-  const candidates = Array.from(
-    new Set([configured, "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.1-flash-lite"]),
-  );
-
-  let lastError: Error | null = null;
-  for (const model of candidates) {
-    try {
-      return await callGeminiModel(model, messages, config, jsonMode);
-    } catch (e) {
-      const err = e as Error & { status?: number; model?: string };
-      lastError = err;
-      const fallbackable =
-        err.status === 404 ||
-        err.status === 503 ||
-        /no longer available|not found|high demand|unavailable/i.test(err.message);
-      if (!fallbackable) throw err;
-    }
-  }
-  throw lastError || new Error("Gemini request failed.");
-}
-
-async function callModel(
-  messages: ModelMessage[],
-  config: AIConfig,
-  jsonMode: boolean,
-): Promise<{ text: string; model: string }> {
-  if (config.provider === "gemini") {
-    const text = await callGemini(messages, config, jsonMode);
-    return { text, model: normalizeGeminiModel(config.geminiModel) };
-  }
-  const text = await callGroq(messages, config, jsonMode);
-  return { text, model: config.groqModel };
+  return { reply, tool: normalizeTool(obj.tool ?? obj.action), suggestions };
 }
 
 export async function interpretAssistantCommand(args: {
@@ -388,16 +159,18 @@ export async function interpretAssistantCommand(args: {
   history: ChatMessage[];
   appContext: AssistantAppContext;
   canAddInventory: boolean;
-}): Promise<{ plan: AssistantPlan; provider: string; model: string }> {
-  const config = aiConfig;
-  const messages: ModelMessage[] = [
-    { role: "system", content: systemPrompt(args.appContext, args.canAddInventory) },
-    ...args.history.slice(-10).map((m) => ({ role: m.role, content: m.text })),
-    { role: "user", content: args.input },
-  ];
-
-  const { text, model } = await callModel(messages, config, true);
-  return { plan: parsePlan(text), provider: config.provider, model };
+}): Promise<{ plan: AssistantPlan; provider: string; model: string; permissions?: Record<string, unknown> }> {
+  const data = await api.assistant.plan({
+    message: args.input,
+    history: args.history.slice(-10),
+    context: args.appContext as unknown as Record<string, unknown>,
+  });
+  return {
+    plan: normalizePlan(data.plan),
+    provider: String(data.provider || "server"),
+    model: String(data.model || ""),
+    permissions: (data.permissions as Record<string, unknown>) || undefined,
+  };
 }
 
 export async function summarizeAssistantToolResult(args: {
@@ -406,14 +179,15 @@ export async function summarizeAssistantToolResult(args: {
   result: AssistantToolResult;
   appContext: AssistantAppContext;
 }): Promise<{ text: string; provider: string; model: string }> {
-  const config = aiConfig;
-  const messages: ModelMessage[] = [
-    { role: "system", content: summaryPrompt(args) },
-    {
-      role: "user",
-      content: `Give the final answer for this request: ${args.input}`,
-    },
-  ];
-  const { text, model } = await callModel(messages, config, false);
-  return { text: text.trim(), provider: config.provider, model };
+  const data = await api.assistant.summarize({
+    message: args.input,
+    plan: args.plan as unknown as Record<string, unknown>,
+    result: args.result as unknown as Record<string, unknown>,
+    context: args.appContext as unknown as Record<string, unknown>,
+  });
+  return {
+    text: asString(data.text) || args.result.summary,
+    provider: String(data.provider || "server"),
+    model: String(data.model || ""),
+  };
 }

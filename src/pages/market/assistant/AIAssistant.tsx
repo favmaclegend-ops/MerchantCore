@@ -31,8 +31,7 @@ import {
   resetAssistant,
   type AssistantMessage,
 } from "./assistantStore";
-import { runAssistantCommand } from "./assistantEngine";
-import { aiConfig } from "./aiConfig";
+import { runAssistantCommand, confirmPendingAction } from "./assistantEngine";
 
 const SUGGESTIONS = [
   "Summarize my dashboard",
@@ -122,8 +121,8 @@ function MessageBubble({
           borderRadius: isUser ? "1rem 1rem .25rem 1rem" : "1rem 1rem 1rem .25rem",
           background: isUser ? "var(--bg-nav-active)" : "var(--bg-surface)",
           color: isUser ? "var(--bg-surface)" : "var(--text-primary)",
-          border: isUser ? "none" : "1px solid var(--border-default)",
-          boxShadow: "var(--shadow-card)",
+          border: isUser ? "none" : "none",
+          boxShadow: isUser ? "var(--shadow-card)" : "none",
         }}
       >
         {!isUser && (
@@ -131,12 +130,31 @@ function MessageBubble({
             <Sparkles size={12} /> Assistant
           </div>
         )}
-        <div style={{ display: "flex", alignItems: "flex-start", gap: ".5rem" }}>
-          <div style={{ flex: 1, minWidth: 0, fontSize: ".84rem", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.text}</div>
-          <CopyButton text={msg.text} dark={isUser} />
-        </div>
 
-        {msg.steps && msg.steps.length > 0 && (
+        {/* Steps/progress first (sequential live updates), then the response text */}
+        {!isUser && msg.steps && msg.steps.length > 0 && (
+          <div style={{ marginBottom: msg.text ? ".7rem" : 0, display: "flex", flexDirection: "column", gap: ".45rem" }}>
+            {msg.steps.map((step) => (
+              <div key={step.id} style={{ display: "flex", alignItems: "flex-start", gap: ".5rem", fontSize: ".75rem", color: step.status === "running" ? "var(--text-primary)" : "var(--text-muted)" }}>
+                <span style={{ marginTop: ".1rem", flexShrink: 0 }}><StepIcon status={step.status} /></span>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ fontWeight: step.status === "running" ? 700 : 500 }}>{step.label}</span>
+                  {step.detail && <span style={{ display: "block", fontSize: ".7rem", color: "var(--text-muted)", marginTop: ".1rem" }}>{step.detail}</span>}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {(msg.text || isUser) && (
+          <div style={{ display: "flex", alignItems: "flex-start", gap: ".5rem" }}>
+            <div style={{ flex: 1, minWidth: 0, fontSize: ".84rem", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{msg.text || (isUser ? "" : " ")}</div>
+            {msg.text ? <CopyButton text={msg.text} dark={isUser} /> : null}
+          </div>
+        )}
+
+        {/* Keep user messages unchanged; assistant steps are rendered above */}
+        {isUser && msg.steps && msg.steps.length > 0 && (
           <div style={{ marginTop: ".7rem", display: "flex", flexDirection: "column", gap: ".45rem" }}>
             {msg.steps.map((step) => (
               <div key={step.id} style={{ display: "flex", alignItems: "flex-start", gap: ".5rem", fontSize: ".75rem", color: step.status === "running" ? "var(--text-primary)" : "var(--text-muted)" }}>
@@ -201,6 +219,38 @@ function MessageBubble({
                 <Sparkles size={11} /> {suggestion}
               </button>
             ))}
+          </div>
+        )}
+
+        {msg.confirmation && msg.confirmation.status === "pending" && (
+          <div style={{ marginTop: ".8rem", display: "flex", gap: ".5rem", flexWrap: "wrap" }}>
+            <button
+              className="click"
+              onClick={() => onAction(() => { (window as Window & { __merchantcoreConfirmAssistantAction?: (confirmed: boolean) => void }).__merchantcoreConfirmAssistantAction?.(true); })}
+              style={{
+                padding: ".48rem .85rem", borderRadius: ".7rem", border: "none",
+                background: msg.confirmation.danger ? "var(--text-danger, #dc2626)" : "var(--bg-nav-active)",
+                color: "#fff", fontSize: ".72rem", fontWeight: 800, cursor: "pointer",
+              }}
+            >
+              {msg.confirmation.confirmLabel}
+            </button>
+            <button
+              className="click"
+              onClick={() => onAction(() => { (window as Window & { __merchantcoreConfirmAssistantAction?: (confirmed: boolean) => void }).__merchantcoreConfirmAssistantAction?.(false); })}
+              style={{
+                padding: ".48rem .85rem", borderRadius: ".7rem",
+                border: "1px solid var(--border-default)", background: "var(--bg-surface)",
+                color: "var(--text-primary)", fontSize: ".72rem", fontWeight: 700, cursor: "pointer",
+              }}
+            >
+              {msg.confirmation.cancelLabel}
+            </button>
+          </div>
+        )}
+        {msg.confirmation && msg.confirmation.status !== "pending" && (
+          <div style={{ marginTop: ".65rem", fontSize: ".7rem", fontWeight: 700, color: msg.confirmation.status === "confirmed" ? "var(--text-success)" : "var(--text-muted)" }}>
+            {msg.confirmation.status === "confirmed" ? "Confirmed." : "Cancelled."}
           </div>
         )}
 
@@ -282,6 +332,12 @@ export function AIAssistant() {
     setInput("");
     await runAssistantCommand(text, ctx);
   };
+
+  useEffect(() => {
+    const w = window as Window & { __merchantcoreConfirmAssistantAction?: (confirmed: boolean) => void };
+    w.__merchantcoreConfirmAssistantAction = (confirmed: boolean) => { void confirmPendingAction(confirmed, ctx); };
+    return () => { delete w.__merchantcoreConfirmAssistantAction; };
+  }, [ctx]);
 
   const onDragStart = (e: React.PointerEvent) => {
     if (!bp.lg) return;
@@ -400,9 +456,7 @@ export function AIAssistant() {
             <div style={{ fontSize: ".68rem", color: "var(--text-muted)" }}>
               {busy
                 ? "Working on your request..."
-                : aiConfig.provider === "local"
-                  ? "Live market actions & search"
-                  : `Provider: ${aiConfig.provider} (${aiConfig.provider === "groq" ? aiConfig.groqModel : aiConfig.geminiModel})`}
+                : "Dashboard, inventory, market & actions"}
             </div>
           </div>
         </div>

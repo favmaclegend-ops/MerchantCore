@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useContext } from 'react'
+import { useCallback, useEffect, useRef, useState, useContext } from 'react'
 import { Plus, Edit2, Trash2, Lock, Store, ShoppingCart } from 'lucide-react'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
 import { api } from '@/lib/api'
@@ -247,21 +247,34 @@ export function InventoryPage() {
   const [marketMsg, setMarketMsg] = useState('')
   const [shopId, setShopId] = useState<string | undefined>(undefined)
 
-  const refreshUploaded = async () => {
+  const refreshUploaded = useCallback(async () => {
     const ids = await getUploadedSourceIds(ownerKey)
     setUploadedSourceIds(new Set(ids))
-  }
-
-  useEffect(() => {
-    getMyShop(ownerKey).then(s => setShopId(s?.shop_id))
-    refreshUploaded()
   }, [ownerKey])
 
-  useEffect(() => {
+  const loadItems = useCallback(() => {
     productsApi.getProducts().then(p => setItems(normalizeProducts(p))).catch(() => {})
   }, [productsApi])
 
-  const loadItems = () => productsApi.getProducts().then(p => setItems(normalizeProducts(p))).catch(() => {})
+  useEffect(() => {
+    getMyShop(ownerKey).then(s => setShopId(s?.shop_id))
+  }, [ownerKey])
+
+  useEffect(() => {
+    // initial load (defer to avoid sync setState-in-effect lint rule)
+    const t = window.setTimeout(() => {
+      void refreshUploaded()
+      loadItems()
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [refreshUploaded, loadItems])
+
+  // Live refresh when assistant or other in-app actions mutate inventory.
+  useEffect(() => {
+    const handler = () => { loadItems(); void refreshUploaded(); };
+    window.addEventListener('merchantcore:inventory-changed', handler as EventListener);
+    return () => window.removeEventListener('merchantcore:inventory-changed', handler as EventListener);
+  }, [loadItems, refreshUploaded])
 
   const filtered = items.filter(p => {
     if (filter === 'low' && p.status !== 'low-stock') return false

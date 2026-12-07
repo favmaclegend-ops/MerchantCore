@@ -1,4 +1,5 @@
 import { createStore } from "elk-components";
+import type { AssistantTool } from "./assistantLLM";
 
 export type AssistantRole = "user" | "assistant";
 
@@ -34,6 +35,17 @@ export interface AssistantServiceRef {
   description?: string;
 }
 
+export interface AssistantPendingConfirmation {
+  id: string;
+  tool: AssistantTool;
+  title: string;
+  prompt: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  danger: boolean;
+  status: "pending" | "confirmed" | "cancelled";
+}
+
 export interface AssistantMessage {
   id: string;
   role: AssistantRole;
@@ -43,6 +55,7 @@ export interface AssistantMessage {
   services?: AssistantServiceRef[];
   suggestions?: string[];
   actions?: AssistantAction[];
+  confirmation?: AssistantPendingConfirmation;
   createdAt: number;
 }
 
@@ -52,6 +65,7 @@ export interface AssistantState extends Record<string, unknown> {
   messages: AssistantMessage[];
   /** Last product results, used for follow-up commands like "add these to my inventory". */
   lastProducts: AssistantProductRef[];
+  pendingConfirmation?: AssistantPendingConfirmation;
 }
 
 const WELCOME: AssistantMessage = {
@@ -67,6 +81,7 @@ export const assistantStore = createStore<AssistantState>({
   busy: false,
   messages: [WELCOME],
   lastProducts: [],
+  pendingConfirmation: undefined,
 });
 
 export function openAssistant() {
@@ -106,6 +121,7 @@ export function resetAssistant() {
     busy: false,
     messages: [{ ...WELCOME, createdAt: Date.now() }],
     lastProducts: [],
+    pendingConfirmation: undefined,
   });
 }
 

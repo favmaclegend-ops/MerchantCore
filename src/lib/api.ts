@@ -395,6 +395,19 @@ async function getAttendanceSummary(): Promise<OrgAttendanceSummary[]> {
 }
 
 export const api = {
+  assistant: {
+    plan: (data: { message: string; history: Array<{ role: 'user' | 'assistant'; text: string }>; context: Record<string, unknown> }) =>
+      request<{ plan: Record<string, unknown>; provider: string; model: string; permissions?: Record<string, unknown> }>(
+        "/assistant/plan",
+        { method: "POST", body: JSON.stringify(data) },
+      ),
+    summarize: (data: { message: string; plan: Record<string, unknown>; result: Record<string, unknown>; context: Record<string, unknown> }) =>
+      request<{ text: string; provider: string; model: string }>(
+        "/assistant/summarize",
+        { method: "POST", body: JSON.stringify(data) },
+      ),
+  },
+
   login: (email: string, password: string) =>
     request<{ access_token: string; token_type: string }>("/auth/login", {
       method: "POST",

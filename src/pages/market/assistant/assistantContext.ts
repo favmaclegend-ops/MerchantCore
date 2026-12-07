@@ -10,14 +10,17 @@ import { marketStore } from "../demoMarketStore";
 import { marketServicesStore, fetchMarketServices } from "../servicesStore";
 import { marketCartStore, getMarketCartTotals } from "../cart";
 import type { AssistantProductRef } from "./assistantStore";
+import { getMyShop, getUploadedProducts } from "../marketUpload";
 
 export interface AssistantInventoryProduct {
+  id?: string;
   name: string;
   sku: string;
   price: number;
   stock: number;
   category: string;
   status: string;
+  image?: string;
 }
 
 export interface AssistantAppContext {
@@ -54,11 +57,13 @@ export interface AssistantAppContext {
     shopNames: string[];
     categories: string[];
     sampleProducts: Array<{
+      id: string;
       name: string;
       shop: string;
       category: string;
       price: string;
       inStock: boolean;
+      sourceId?: string;
     }>;
   };
   cart: {
@@ -69,11 +74,14 @@ export interface AssistantAppContext {
     items: Array<{ name: string; quantity: number; price: string }>;
   };
   lastMarketResults: Array<{
+    marketProductId: string;
     name: string;
     shop: string;
     price: string;
     inStock: boolean;
   }>;
+  myShop?: { id: string; name: string } | null;
+  myMarketListings?: Array<{ marketProductId: string; sourceId: string; name?: string }>;
   routes: Array<{ path: string; label: string }>;
   capabilities: string[];
 }
@@ -99,12 +107,14 @@ function compactDashboard(cache: DashboardCache | null, source: "cache" | "live"
 
 function normalizeInventoryProduct(p: Record<string, unknown>): AssistantInventoryProduct {
   return {
+    id: p.id ? String(p.id) : undefined,
     name: String(p.name ?? ""),
     sku: String(p.sku ?? ""),
     price: Number(p.price ?? 0),
     stock: Number(p.stock ?? 0),
     category: String(p.category ?? ""),
     status: String(p.status ?? ""),
+    image: p.image ? String(p.image) : undefined,
   };
 }
 
@@ -148,6 +158,7 @@ export async function buildAssistantAppContext(args: {
   userEmail?: string;
   role?: string;
   orgRole?: string;
+  ownerKey?: string;
   lastProducts: AssistantProductRef[];
 }): Promise<AssistantAppContext> {
   const isOrg = args.isOrgMember;
@@ -155,9 +166,6 @@ export async function buildAssistantAppContext(args: {
   const currentPath = typeof window === "undefined" ? "" : window.location.pathname;
   const routeBase: "/home" | "/market" = currentPath.startsWith("/market") ? "/market" : "/home";
 
-  // Prefer the dashboard cache the app already maintains. If it is missing,
-  // fetch fresh numbers once so questions like "summarise my dashboard" work
-  // even when the user has not opened the dashboard yet.
   let dashboardCache = loadDashboardCache(isOrg ? ORG_CACHE_KEY : undefined);
   let dashboardSource: "cache" | "live" = "cache";
   if (!dashboardCache && isLoggedIn) {
@@ -185,7 +193,12 @@ export async function buildAssistantAppContext(args: {
     await fetchMarketServices().catch(() => undefined);
   }
 
-  const [inventory] = await Promise.all([inventoryPromise]);
+  const shopPromise = args.ownerKey ? getMyShop(args.ownerKey).catch(() => undefined) : Promise.resolve(undefined);
+  const uploadedPromise = args.ownerKey
+    ? getUploadedProducts(args.ownerKey).catch(() => [] as Array<{ source_id: string; id: string }>)
+    : Promise.resolve([] as Array<{ source_id: string; id: string }>);
+
+  const [inventory, myShop, uploadedMarket] = await Promise.all([inventoryPromise, shopPromise, uploadedPromise]);
 
   const cartItems = marketCartStore.getState().items ?? [];
   const cartTotals = getMarketCartTotals(cartItems);
@@ -200,13 +213,8 @@ export async function buildAssistantAppContext(args: {
     ]),
   ).slice(0, 40) as string[];
 
-  const categories = Array.from(
-    new Set(marketProducts.map((p) => p.category).filter(Boolean)),
-  ).slice(0, 40) as string[];
-
-  const lowStockItems = inventory.filter(
-    (p) => p.status === "low-stock" || p.status === "out-of-stock" || p.stock <= 20,
-  );
+  const categories = Array.from(new Set(marketProducts.map((p) => p.category).filter(Boolean))).slice(0, 40) as string[];
+  const lowStockItems = inventory.filter((p) => p.status === "low-stock" || p.status === "out-of-stock" || p.stock <= 20);
 
   return {
     generatedAt: new Date().toISOString(),
@@ -237,11 +245,13 @@ export async function buildAssistantAppContext(args: {
       shopNames,
       categories,
       sampleProducts: marketProducts.slice(0, 25).map((p) => ({
+        id: p.product_id,
         name: p.product_name,
         shop: p.shop_name,
         category: p.category,
         price: p.product_price,
         inStock: p.inStock,
+        sourceId: p.sourceId,
       })),
     },
     cart: {
@@ -256,11 +266,14 @@ export async function buildAssistantAppContext(args: {
       })),
     },
     lastMarketResults: (args.lastProducts || []).slice(0, 20).map((p) => ({
+      marketProductId: p.product_id,
       name: p.product_name,
       shop: p.shop_name,
       price: p.product_price,
       inStock: p.inStock,
     })),
+    myShop: myShop?.id ? { id: String(myShop.id), name: myShop.shop_name } : null,
+    myMarketListings: (uploadedMarket || []).map((u) => ({ marketProductId: u.id, sourceId: u.source_id })),
     routes: appRoutes(routeBase),
     capabilities: [
       "answer questions and summarise app data (dashboard, inventory, market, cart, alerts)",
@@ -269,7 +282,12 @@ export async function buildAssistantAppContext(args: {
       "search market products and services",
       "get products from a shop",
       "add found products to cart",
-      "add found products to inventory (organisation workspaces only)",
+      "add found products to inventory",
+      "create a new inventory item (with confirmation)",
+      "edit an inventory item (with confirmation)",
+      "delete an inventory item (with confirmation, manager/admin only)",
+      "publish an inventory item to your market shop (with confirmation, manager/admin only)",
+      "remove a listing from your market shop (with confirmation, manager/admin only)",
     ],
   };
 }
