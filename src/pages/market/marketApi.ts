@@ -38,6 +38,19 @@ function adaptShop(raw: Record<string, unknown>): MarketStoreShop {
   };
 }
 
+export function adaptRatingBreakdown(
+  raw: unknown,
+): Array<{ star: number; count: number }> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const entries = Object.entries(raw as Record<string, unknown>)
+    .map(([star, count]) => ({
+      star: Number(star),
+      count: Math.max(0, Number(count) || 0),
+    }))
+    .filter((e) => e.star >= 1 && e.star <= 5);
+  return entries.length ? entries.sort((a, b) => b.star - a.star) : undefined;
+}
+
 export function adaptProduct(raw: Record<string, unknown>, shopName?: string): MarketStoreProduct {
   const images = Array.isArray(raw.images)
     ? (raw.images as Array<Record<string, unknown>>).map((i) => String(i.image_url ?? i.image ?? ""))
@@ -57,6 +70,9 @@ export function adaptProduct(raw: Record<string, unknown>, shopName?: string): M
     product_id: String(raw.id ?? ""),
     product_name: String(raw.name ?? ""),
     product_rating: "0",
+    rating: raw.rating != null ? Number(raw.rating) : undefined,
+    rating_count: raw.rating_count != null ? Number(raw.rating_count) : undefined,
+    rating_breakdown: adaptRatingBreakdown(raw.rating_breakdown),
     inStock: raw.in_stock !== false,
     shop_name: shopName ?? "",
     product_price: String(raw.price ?? "0"),
@@ -151,6 +167,30 @@ export const fetchAdverts = async (): Promise<MarketStoreAdvert[]> => {
 export const fetchCategories = async (): Promise<string[]> => {
   const raw = await api.market.getCategories();
   return raw.map((c) => String(c.name ?? ""));
+};
+
+// Rate a product on the backend and fold the returned authoritative payload
+// into the market store so every card/panel updates instantly (avg + count of
+// distinct raters + per-star breakdown).
+export const rateBackendProduct = async (
+  product: MarketStoreProduct,
+  raterKey: string,
+  stars: number,
+): Promise<MarketStoreProduct> => {
+  const raw = await api.market.rateProduct(product.product_id, stars, raterKey);
+  const shopName = raw.shop_name ? String(raw.shop_name) : product.shop_name;
+  const updated: MarketStoreProduct = {
+    ...adaptProduct(raw, shopName),
+    product_rating: product.product_rating,
+  };
+  const state = marketStore.getState();
+  marketStore.setState({
+    ...state,
+    products: state.products.map((p) =>
+      p.product_id === product.product_id ? { ...p, ...updated } : p,
+    ),
+  });
+  return { ...product, ...updated };
 };
 
 // ---------------------------------------------------------------------------

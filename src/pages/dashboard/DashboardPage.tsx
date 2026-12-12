@@ -5,6 +5,7 @@ import DLineChart from '@/components/layout/chart'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
 import { CurrencyContext } from '@/context/currency_context'
 import { loadDashboardCache, saveDashboardCache, refreshDashboardCache, refreshOrgDashboardCache, defaultStats, ORG_CACHE_KEY, type Tx, type DashboardAlert, type DashboardStats } from '@/lib/dashboardCache'
+import { api } from '@/lib/api'
 import { Authcontext } from '@/context'
 
 const CHART_RANGE_KEY = 'dashboard_chart_range'
@@ -177,8 +178,16 @@ export function DashboardPage() {
     }
   }
 
-  const handleClearTxns = () => {
-    setTxns([])
+  const handleClearTxns = async () => {
+    try {
+      if (!isOrg) {
+        await api.clearTransactions()
+      }
+      setTxns([])
+    } catch (e) {
+      console.error('Failed to clear transactions', e)
+      return
+    }
     if (isOrg) {
       saveDashboardCache({ stats, revenueMonths, revenueData, txns: [], alertList }, ORG_CACHE_KEY)
     } else {

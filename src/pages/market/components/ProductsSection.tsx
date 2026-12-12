@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useStore } from "elk-components";
 import { useNavigate } from "react-router-dom";
+<<<<<<< HEAD
 import { Package, ChevronRight, Star } from "lucide-react";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { marketStore } from "../demoMarketStore";
@@ -10,12 +11,128 @@ import { getProductRatingFigure } from "../productRatings";
 import { ProductInfoPanel } from "./ProductInfoPanel";
 
 export const PRODUCTS_PANEL_MAX = 6;
+=======
+import { Package, ArrowRight } from "lucide-react";
+import { useBreakpoint } from "@/hooks/useBreakpoint";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { marketStore } from "../demoMarketStore";
+import type { MarketStoreProduct } from "../demoMarketStore";
+import { marketBasePath } from "../market";
+import { addToMarketCart } from "../cart";
+import { MarketProductCard } from "./MarketProductCard";
+import { ProductInfoPanel } from "./ProductInfoPanel";
+
+export const PRODUCTS_PANEL_MAX = 8;
+
+function SectionHeading({
+  title,
+  subtitle,
+  total,
+  onSeeAll,
+}: {
+  title: string;
+  subtitle: string;
+  total: number;
+  onSeeAll: () => void;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        gap: ".75rem",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: ".2rem",
+          minWidth: 0,
+        }}
+      >
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: ".35rem",
+            fontSize: ".66rem",
+            fontWeight: 800,
+            letterSpacing: ".12em",
+            textTransform: "uppercase",
+            color: "var(--text-info)",
+          }}
+        >
+          <Package size={13} />
+          Discover
+        </span>
+        <h2
+          style={{
+            margin: 0,
+            fontSize: "1.15rem",
+            fontWeight: 900,
+            letterSpacing: "-0.02em",
+            color: "var(--text-primary)",
+          }}
+        >
+          {title}
+          {total > 0 && (
+            <span
+              style={{
+                marginLeft: ".5rem",
+                fontSize: ".72rem",
+                fontWeight: 700,
+                color: "var(--text-muted)",
+                verticalAlign: "middle",
+              }}
+            >
+              {total}
+            </span>
+          )}
+        </h2>
+        <span style={{ fontSize: ".78rem", color: "var(--text-muted)" }}>
+          {subtitle}
+        </span>
+      </div>
+      <button
+        className="click"
+        onClick={onSeeAll}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: ".25rem",
+          flexShrink: 0,
+          padding: ".45rem .85rem",
+          borderRadius: "3rem",
+          border: "1px solid var(--border-default)",
+          background: "var(--bg-surface)",
+          color: "var(--text-primary)",
+          fontSize: ".76rem",
+          fontWeight: 800,
+          cursor: "pointer",
+        }}
+      >
+        See all
+        <ArrowRight size={14} />
+      </button>
+    </div>
+  );
+}
+>>>>>>> origin/recent
 
 export function ProductsSection() {
   const bp = useBreakpoint();
   const navigate = useNavigate();
+<<<<<<< HEAD
   const { products } = useStore(marketStore);
   const [selected, setSelected] = useState<MarketStoreProduct | null>(null);
+=======
+  const { requireAuth } = useRequireAuth();
+  const { products } = useStore(marketStore);
+  const [selected, setSelected] = useState<MarketStoreProduct | null>(null);
+  const [addedId, setAddedId] = useState<string | null>(null);
+>>>>>>> origin/recent
 
   if (products.length === 0) return null;
 
@@ -26,12 +143,22 @@ export function ProductsSection() {
     )
     .slice(0, PRODUCTS_PANEL_MAX);
 
+<<<<<<< HEAD
+=======
+  const columns = bp.xxsm
+    ? "1fr"
+    : bp.lg
+      ? "repeat(4, minmax(0, 1fr))"
+      : "repeat(2, minmax(0, 1fr))";
+
+>>>>>>> origin/recent
   return (
     <section
       style={{
         width: "100%",
         display: "flex",
         flexDirection: "column",
+<<<<<<< HEAD
         gap: ".8rem",
         padding: "1rem 0 0",
       }}
@@ -59,10 +186,23 @@ export function ProductsSection() {
           </h2>
         </div>
       </div>
+=======
+        gap: "1rem",
+        padding: "0",
+      }}
+    >
+      <SectionHeading
+        title="Featured products"
+        subtitle="Hand-picked from top-rated shops"
+        total={products.length}
+        onSeeAll={() => navigate(`${marketBasePath()}/products`)}
+      />
+>>>>>>> origin/recent
 
       <div
         style={{
           display: "grid",
+<<<<<<< HEAD
           gridTemplateColumns: bp.lg
             ? "repeat(3, 1fr)"
             : "repeat(auto-fill, minmax(min(100%, 155px), 1fr))",
@@ -200,6 +340,34 @@ export function ProductsSection() {
       </div>
 
       <div style={{ display: "flex", justifyContent: "center", padding: "0 1rem" }}>
+=======
+          gridTemplateColumns: columns,
+          gap: bp.lg ? "1rem" : ".8rem",
+          minWidth: 0,
+        }}
+      >
+        {featured.map((product) => (
+          <MarketProductCard
+            key={product.product_id}
+            product={product}
+            onOpen={() => setSelected(product)}
+            onAddToCart={() => {
+              if (!product.inStock || !requireAuth()) return;
+              addToMarketCart(product);
+              setAddedId(product.product_id);
+              window.setTimeout(() => {
+                setAddedId((current) =>
+                  current === product.product_id ? null : current,
+                );
+              }, 1200);
+            }}
+            added={addedId === product.product_id}
+          />
+        ))}
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "center" }}>
+>>>>>>> origin/recent
         <button
           className="click"
           onClick={() => navigate(`${marketBasePath()}/products`)}
@@ -209,13 +377,19 @@ export function ProductsSection() {
             justifyContent: "center",
             gap: ".4rem",
             width: "100%",
+<<<<<<< HEAD
             maxWidth: "380px",
             padding: ".65rem 1rem",
+=======
+            maxWidth: "420px",
+            padding: ".8rem 1.25rem",
+>>>>>>> origin/recent
             borderRadius: "3rem",
             cursor: "pointer",
             border: "none",
             background: "var(--bg-nav-active)",
             color: "var(--bg-surface)",
+<<<<<<< HEAD
             fontSize: ".85rem",
             fontWeight: 700,
             boxShadow: "var(--shadow-sm)",
@@ -223,6 +397,15 @@ export function ProductsSection() {
         >
           Browse Products
           <ChevronRight size={16} />
+=======
+            fontSize: ".88rem",
+            fontWeight: 800,
+            boxShadow: "var(--shadow-card)",
+          }}
+        >
+          Browse all products
+          <ArrowRight size={16} />
+>>>>>>> origin/recent
         </button>
       </div>
 
@@ -231,4 +414,8 @@ export function ProductsSection() {
       )}
     </section>
   );
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/recent

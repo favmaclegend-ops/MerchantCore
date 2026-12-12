@@ -1,5 +1,6 @@
 import { useContext, useState, useRef, useEffect } from 'react'
-import { Bell, User, Settings, LogOut } from 'lucide-react'
+import { Bell, User, Settings, LogOut, Bot } from 'lucide-react'
+import { toggleAssistant } from '@/pages/market/assistant/assistantStore'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
 import { Authcontext } from '@/context/auth_context'
@@ -176,43 +177,64 @@ export function MobileHeader() {
         {title}
       </h2>
 
-      {/* Right: Notification bell */}
-      <div style={{ position: 'relative', flexShrink: 0 }}>
+      {/* Right: AI assistant + notifications */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
         <button
-          onClick={() => { setShowNotifications(p => !p); setShowUserMenu(false) }}
+          onClick={() => { toggleAssistant(); setShowNotifications(false); setShowUserMenu(false) }}
+          aria-label="Open AI assistant"
+          title="AI assistant"
           style={{
-            position: 'relative',
-            width: '38px',
-            height: '38px',
+            width: '34px',
+            height: '34px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--text-secondary)',
-            background: 'transparent',
-            border: 'none',
-            borderRadius: '12px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-default)',
+            background: 'var(--bg-surface)',
             cursor: 'pointer',
-            transition: 'background 0.2s',
+            position: 'relative',
           }}
         >
-          <Bell style={{ width: '20px', height: '20px' }} />
-          {unreadCount > 0 && (
-            <span
-              style={{
-                position: 'absolute',
-                top: '7px',
-                right: '7px',
-                minWidth: '8px',
-                height: '8px',
-                padding: '0 3px',
-                background: '#ef4444',
-                borderRadius: '999px',
-                border: '2px solid var(--bg-header)',
-              }}
-            />
-          )}
+          <Bot style={{ width: '17px', height: '17px', color: 'var(--text-primary)' }} />
+          <span style={{ position: 'absolute', top: '4px', right: '4px', width: '6px', height: '6px', background: 'var(--text-success)', borderRadius: '50%', border: '1.5px solid var(--bg-surface)' }} />
         </button>
-        {showNotifications && <NotificationDropdown onClose={() => setShowNotifications(false)} />}
+        <div style={{ position: 'relative' }}>
+          <button
+            onClick={() => { setShowNotifications(p => !p); setShowUserMenu(false) }}
+            style={{
+              width: '34px',
+              height: '34px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '10px',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              position: 'relative',
+              transition: 'background 0.15s',
+            }}
+          >
+            <Bell style={{ width: '18px', height: '18px', color: 'var(--text-secondary)' }} />
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '5px',
+                  right: '5px',
+                  width: '7px',
+                  height: '7px',
+                  background: '#ef4444',
+                  borderRadius: '50%',
+                  border: '1.5px solid var(--bg-header)',
+                }}
+              />
+            )}
+          </button>
+
+          {showNotifications && <NotificationDropdown onClose={() => setShowNotifications(false)} />}
+        </div>
       </div>
     </header>
   )

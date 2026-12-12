@@ -1,7 +1,14 @@
 import { Suspense, lazy, useContext } from "react";
 import { Link } from "react-router-dom";
+<<<<<<< HEAD
 import { LogIn, LogOut, ShoppingCart } from "lucide-react";
 import { Authcontext } from "@/context";
+=======
+import { LogIn, LogOut, ShoppingCart, Bot } from "lucide-react";
+import { Authcontext } from "@/context";
+import { AIAssistant } from "@/pages/market/assistant/AIAssistant";
+import { toggleAssistant } from "@/pages/market/assistant/assistantStore";
+>>>>>>> origin/recent
 
 const MarketPage = lazy(() =>
   import("@/pages/market/MarketPage").then((m) => ({ default: m.MarketPage }))
@@ -61,6 +68,18 @@ export default function PublicMarketLayout() {
         </Link>
         {authenticated ? (
           <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+<<<<<<< HEAD
+=======
+            <button
+              onClick={() => toggleAssistant()}
+              aria-label="Open AI assistant"
+              title="AI assistant"
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "2.1rem", height: "2.1rem", borderRadius: ".6rem", cursor: "pointer", background: "var(--bg-tertiary)", border: "1px solid var(--border-default)", color: "var(--text-primary)", position: "relative" }}
+            >
+              <Bot size={16} />
+              <span style={{ position: "absolute", top: 4, right: 4, width: 6, height: 6, borderRadius: "50%", background: "var(--text-success)" }} />
+            </button>
+>>>>>>> origin/recent
             <span
               style={{
                 fontSize: ".82rem",
@@ -94,6 +113,7 @@ export default function PublicMarketLayout() {
             </button>
           </div>
         ) : (
+<<<<<<< HEAD
           <Link
             to="/"
             style={{
@@ -112,6 +132,37 @@ export default function PublicMarketLayout() {
             <LogIn size={15} />
             Login
           </Link>
+=======
+          <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+            <button
+              onClick={() => toggleAssistant()}
+              aria-label="Open AI assistant"
+              title="AI assistant"
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "2.1rem", height: "2.1rem", borderRadius: ".6rem", cursor: "pointer", background: "var(--bg-tertiary)", border: "1px solid var(--border-default)", color: "var(--text-primary)", position: "relative" }}
+            >
+              <Bot size={16} />
+              <span style={{ position: "absolute", top: 4, right: 4, width: 6, height: 6, borderRadius: "50%", background: "var(--text-success)" }} />
+            </button>
+            <Link
+              to="/"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: ".4rem",
+                padding: ".45rem 1rem",
+                borderRadius: "0.6rem",
+                background: "var(--bg-nav-active)",
+                color: "var(--bg-surface)",
+                fontSize: ".82rem",
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              <LogIn size={15} />
+              Login
+            </Link>
+          </div>
+>>>>>>> origin/recent
         )}
       </header>
       )}
@@ -134,6 +185,7 @@ export default function PublicMarketLayout() {
           <MarketPage />
         </Suspense>
       </div>
+      <AIAssistant />
     </div>
   );
 }
